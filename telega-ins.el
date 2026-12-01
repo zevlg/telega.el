@@ -876,9 +876,12 @@ If MUSIC-SYMBOL is specified, use it instead of play/pause."
                                       :elide t
                                       :elide-trail (/ telega-chat-fill-column 4))
           (if (telega-file--downloaded-p audio-file)
-              (let ((local-path (telega-file--path audio-file)))
-                (telega-ins--raw-button
-                    (telega-link-props 'file local-path 'face 'telega-link)
+              (let* ((local-path (telega-file--path audio-file))
+                     (props (telega-link-props 'file local-path 'face 'telega-link)))
+                (when (and (telega--tl-get msg :content :audio)
+                           (not (memq 'audio telega-open-message-as-file)))
+                  (plist-put props 'action #'telega-msg-button--action))
+                (telega-ins--raw-button props
                   (telega-ins (telega-short-filename local-path))))
             (telega-ins audio-name)))
         (telega-ins-fmt " (%s %s)"
