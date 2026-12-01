@@ -654,7 +654,6 @@ Return nil for deleted messages."
         :priority 32
         :update-callback
         (lambda (file)
-          (telega-msg-redisplay msg)
           (when (telega-file--downloaded-p file)
             (if (memq 'audio telega-open-message-as-file)
                 (telega-open-file (telega-file--path file) msg)
@@ -666,7 +665,8 @@ Return nil for deleted messages."
                               (cdr (assq 'audio telega-open-message-ffplay-args)))
                            (lambda (_proc)
                              (telega-msg-redisplay msg))
-                           paused-p)))))))))
+                           paused-p))))
+          (telega-msg-redisplay msg))))))
 
 (defun telega-msg-voice-note--ffplay-callback (proc msg &optional
                                                     no-progress-adjust)

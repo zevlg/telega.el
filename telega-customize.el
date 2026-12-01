@@ -2626,12 +2626,12 @@ Good candidates also are 🄌 or ⬤."
   :type 'string
   :group 'telega-symbol)
 
-(defcustom telega-symbol-rewind-forward "⏩"
+(defcustom telega-symbol-rewind-forward ">>"
   "Symbol used for rewinding forward."
   :type 'string
   :group 'telega-symbol)
 
-(defcustom telega-symbol-rewind-backward "⏪"
+(defcustom telega-symbol-rewind-backward "<<"
   "Symbol used for rewinding backward."
   :type 'string
   :group 'telega-symbol)
@@ -3166,12 +3166,6 @@ Used in one line message inserter."
              (telega-etc-file-create-image "symbols/reply.svg" 2)))
     (reply-quote (when (and telega-use-images (image-type-available-p 'svg))
                    (telega-etc-file-create-image "symbols/reply-quote.svg" 2)))
-    (rewind-backward
-     (when (and telega-use-images (image-type-available-p 'svg))
-       (telega-etc-file-create-image "symbols/rewind-backward.svg" 2)))
-    (rewind-forward
-     (when (and telega-use-images (image-type-available-p 'svg))
-       (telega-etc-file-create-image "symbols/rewind-forward.svg" 2)))
     (right-arrow (when (and telega-use-images (image-type-available-p 'svg))
                    (telega-etc-file-create-image "symbols/right-arrow.svg" 2)))
     (saved-messages-tag-end
