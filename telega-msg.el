@@ -1311,11 +1311,14 @@ preview, having media content, can be opened with media timestamp."
 TL-OBJ could be a \"message\", \"chatMember\", \"messageSender\" or
 \"chatMessageSender\".
 Return a user or a chat."
-  (let ((sender (cl-ecase (telega--tl-type tl-obj)
+  (let ((sender (cl-case (telega--tl-type tl-obj)
                   (chatMessageSender (plist-get tl-obj :sender))
                   (message (plist-get tl-obj :sender_id))
                   (chatMember (plist-get tl-obj :member_id))
-                  ((messageSenderUser messageSenderChat) tl-obj))))
+                  ((messageSenderUser messageSenderChat) tl-obj)
+                  ;; Might be other types, such as
+                  ;; `updatePendingMessage', ignore them
+                  )))
     ;; NOTE: sender could be `nil' for internal telega messages, see
     ;; `telega-msg-create-internal'.
     (when sender
