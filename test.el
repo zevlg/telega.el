@@ -198,6 +198,12 @@ Have Stoploss 690 Satoshi." :entities []))))
                  "https://ит-гранты.рф/lalabum"))
   (should (equal (telega-puny-decode-url "test.domain.ru##[title~=\\[NSP\\]]:nth-ancestor(6)")
                  "test.domain.ru##[title~=\\[NSP\\]]:nth-ancestor(6)"))
+  (should (equal (telega--url-unhex-for-display
+                  "https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=%231079375")
+                 "https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=%231079375"))
+  (should (equal (telega--url-unhex-for-display
+                  "https://example.com/a%20b")
+                 "https://example.com/a b"))
   )
 
 (ert-deftest telega-rich-message-links ()
