@@ -2626,12 +2626,12 @@ Good candidates also are 🄌 or ⬤."
   :type 'string
   :group 'telega-symbol)
 
-(defcustom telega-symbol-rewind-forward "⏩"
+(defcustom telega-symbol-rewind-forward ">>"
   "Symbol used for rewinding forward."
   :type 'string
   :group 'telega-symbol)
 
-(defcustom telega-symbol-rewind-backward "⏪"
+(defcustom telega-symbol-rewind-backward "<<"
   "Symbol used for rewinding backward."
   :type 'string
   :group 'telega-symbol)

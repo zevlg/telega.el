@@ -201,9 +201,13 @@ paused."
       (with-current-buffer buffer
         (goto-char (point-max))
         (insert output)
+        ;; Keep the unfinished status line for the next process chunk.
+        (skip-chars-backward "^\r\n")
         (let (new-progress)
           (cond ((save-excursion
-                   (re-search-backward "\\s-*\\([0-9.]+\\)" nil t))
+                   (re-search-backward
+                    "\\(?:^\\|\r\\)[ \t]*\\([0-9.]+\\)[ \t]+[AMV]-[AV]:"
+                    nil t))
                  ;; ffplay format when playing
                  (setq new-progress (string-to-number (match-string 1))))
                 ((save-excursion
@@ -221,7 +225,7 @@ paused."
             (when (and callback (> new-progress progress))
               (funcall callback proc))))
         (unless telega-debug
-          (delete-region (point-min) (point-max))))
+          (delete-region (point-min) (point))))
       )))
 
 (defun telega-ffplay-run-command (cmd &optional callback)
