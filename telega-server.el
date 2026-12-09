@@ -628,7 +628,7 @@ COMMAND is passed directly to `telega-server--send'."
         (set-process-query-on-exit-flag proc nil)
         (set-process-sentinel proc #'telega-server--sentinel)
         (set-process-filter proc #'telega-server--filter)
-        (set-process-coding-system proc 'binary 'utf-8)))))
+        (set-process-coding-system proc 'binary 'utf-8-unix)))))
 
 (defun telega-server-kill ()
   "Kill the telega-server process."
