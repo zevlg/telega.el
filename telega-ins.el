@@ -181,11 +181,17 @@ margin.  In this case SLICE-NUM is ignored."
                        (setq spec (list (cons 'slice slice) spec)))
                      (list 'display spec)))
                  props)
-        (telega-ins
-         (or (plist-get props :telega-text)
-             (telega-image--telega-text img slice-num)
-             (make-string (ceiling (car (image-size img nil (telega-x-frame))))
-                          ?X)))))))
+        (let ((img-text
+               (or (plist-get props :telega-text)
+                   (telega-image--telega-text img slice-num)
+                   (make-string (ceiling (car (image-size img nil (telega-x-frame))))
+                                ?X)))
+              (img-width (plist-get (cdr img) :telega-width)))
+          (when (and img-width (> (string-width img-text) img-width))
+            (setq img-text (truncate-string-to-width img-text img-width nil ?\s))
+            (when (> (string-width img-text) img-width)
+              (setq img-text (make-string img-width ?\s))))
+          (telega-ins img-text))))))
 
 (defun telega-image--adjust-slice (start end slice-hoff slice-height)
   "Adjust slice of the image display at START END region."

@@ -931,6 +931,7 @@ CHEIGHT specifies avatar height in chars, default is 2."
     (telega-svg-image svg
       :scale 1.0
       :width (telega-cw-width aw-chars)
+      :telega-width aw-chars
       :ascent 'center
       :mask 'heuristic
       :base-uri (expand-file-name "dummy" base-dir)
