@@ -854,19 +854,18 @@ Pass non-nil NO-WINDOW-UPDATE to ommit call to `force-window-update'."
   "Create textual avatar for the SENDER (chat or user).
 WCHARS is number of chars in width used for the avatar.
 To be used as `telega-avatar-text-function'."
-  (let ((title (telega-msg-sender-title sender)))
-    (concat "(" (substring title 0 1) ")"
-            (when (> wchars 3)
-              (make-string (- wchars 3) ?\s)))))
+  (let* ((title (telega-msg-sender-title sender))
+         (ava (concat "(" (substring title 0 1) ")")))
+    (concat ava (make-string (max 0 (- wchars (string-width ava))) ?\s))))
 
 (defun telega-avatar-text-composed (sender wchars)
   "Return avatar text as text with composed `telega-symbol-circle' char.
 To be used as `telega-avatar-text-function'."
-  (let ((title (telega-msg-sender-title sender)))
-    (concat (propertize (compose-chars (aref telega-symbol-circle 0)
-                                       (aref title 0))
-                        'face (telega-msg-sender-title-faces sender))
-            (make-string wchars ?\s))))
+  (let* ((title (telega-msg-sender-title sender))
+         (ava (propertize (compose-chars (aref telega-symbol-circle 0)
+                                         (aref title 0))
+                          'face (telega-msg-sender-title-faces sender))))
+    (concat ava (make-string (max 0 (- wchars (string-width ava))) ?\s))))
 
 (defun telega-avatar--create-image (sender file &optional cheight addon-function)
   "Create SENDER (char or user) avatar image.
@@ -932,19 +931,21 @@ CHEIGHT specifies avatar height in chars, default is 2."
     (telega-svg-image svg
       :scale 1.0
       :width (telega-cw-width aw-chars)
+      :telega-width aw-chars
       :ascent 'center
       :mask 'heuristic
       :base-uri (expand-file-name "dummy" base-dir)
       ;; Correct text for tty-only avatar display
       :telega-text
-      (cons (let ((ava-text (funcall telega-avatar-text-function
-                                     sender aw-chars)))
-              (if (> (length ava-text) aw-chars)
-                  (substring ava-text 0 aw-chars)
-                ava-text))
-            (mapcar (lambda (_ignore)
-                      (make-string aw-chars ?\u00A0))
-                    (make-list (1- cheight) 'not-used))))
+      (let* ((ava-text (funcall telega-avatar-text-function sender aw-chars))
+             (text-width (if (and telega-use-images
+                                  (display-graphic-p (telega-x-frame)))
+                             aw-chars
+                           (max aw-chars (string-width ava-text)))))
+        (cons ava-text
+              (mapcar (lambda (_ignore)
+                        (make-string text-width ?\u00A0))
+                      (make-list (1- cheight) 'not-used)))))
     ))
 
 (defun telega-avatar--create-image-one-line (sender file)
