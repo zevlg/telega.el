@@ -886,6 +886,19 @@ If LONG-P is specified, then use long form."
        (replace-regexp-in-string "_" "\\_" word-text nil t))
      text nil t)))
 
+(defun telega--url-unhex-for-display (url)
+  "Decode percent-encoded bytes in URL for display.
+Keep `%23' encoded because decoding it to `#' turns a query value into
+a URL fragment when the displayed URL is copied or opened."
+  (replace-regexp-in-string
+   "%[[:xdigit:]]\\{2\\}"
+   (lambda (encoded)
+     (save-match-data
+       (if (string-equal (downcase encoded) "%23")
+           encoded
+         (url-unhex-string encoded))))
+   url nil t))
+
 (defun telega-puny-decode-url (url)
   "Decode ULR according to the IDNA/punycode algorithm.
 See `puny-decode-domain' for details."
@@ -1011,7 +1024,7 @@ buffer) or a string."
            (put-text-property
             beg end 'telega-display (telega-puny-decode-url
                                      (decode-coding-string
-                                      (url-unhex-string
+                                      (telega--url-unhex-for-display
                                        (telega--desurrogate-apply ent-text))
                                       'utf-8))
             object))
