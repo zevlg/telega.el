@@ -160,7 +160,15 @@ margin.  In this case SLICE-NUM is ignored."
                       (telega-image--telega-text img slice-num)
                       "<IMAGE>"))
 
-    ;; NOTE: do not check SLICE-NUM
+    ;; Explicit slices already have their own geometry.  For automatic
+    ;; slices keep [IMAGE LAST-IMAGE-PROPS WINDOW-SIZE] on the first row.
+    (when (and (numberp slice-num) (fboundp 'buffer-text-pixel-size)
+               (not (plist-get props :right-margin))
+               (not (plist-get props :no-display-if)))
+      (setq props (if (zerop slice-num)
+                      (cl-list* 'telega-image-start (vector img nil nil) props)
+                    (cl-list* 'telega-image-continuation img props))))
+
     (let ((slice (cond ((numberp slice-num)
                         (list 0 (telega-chars-xheight slice-num)
                               1.0 (telega-chars-xheight 1)))
@@ -193,18 +201,107 @@ margin.  In this case SLICE-NUM is ignored."
               (setq img-text (make-string img-width ?\s))))
           (telega-ins img-text))))))
 
-(defun telega-image--adjust-slice (start end slice-hoff slice-height)
-  "Adjust slice of the image display at START END region."
-  (when-let ((dsp (get-text-property start 'display)))
-    (when (listp dsp)
-      (let ((old-slice (nth 0 dsp))
-            (img (nth 1 dsp)))
-        (unless (and (eq (nth 2 old-slice) slice-hoff)
-                     (eq (nth 4 old-slice) slice-height))
-          ;; Slice parameters has been changed, need to update
-          (set-text-properties start end
-                               `(display ((slice 0 ,slice-hoff 1.0 ,slice-height)
-                                          ,img))))))))
+(defun telega-image--adjust-slice (spec img y height ascent limit)
+  "Align the slice of IMG in SPEC to a row of HEIGHT pixels and ASCENT.
+Y is the row's top relative to the image.  LIMIT is the end of its last
+slice, excluding any extra padding in the avatar SVG."
+  (let* ((from (max 0 y))
+         (pixels (- (min (+ y height) limit) from))
+         (base (- ascent (- from y))))
+    ;; SPEC belongs to this insertion, but IMG is shared with the cache.
+    (if (<= pixels 0)
+        (progn
+          (setcar spec 'space)
+          (setcdr spec (list :width (list (car (image-size img t))))))
+      (let* ((a (max 0 (min pixels base)))
+             (props (plist-put (copy-sequence (cdr img))
+                               :ascent (ceiling (* 100 a) pixels))))
+        (setcar spec (list 'slice 0 from 1.0 pixels))
+        (setcdr spec (list (cons 'image props)))
+        ;; A short edge slice may lie entirely above or below the baseline.
+        (unless (= a base)
+          (push (list 'raise (/ (float (- base a)) (telega-chars-xheight 1)))
+                (cdr spec)))))))
+
+(defun telega-image--slice-row (window property value)
+  "Return (SPEC . TEXT) for the slice marked by PROPERTY and VALUE.
+TEXT is the rest of the visual row, including any line prefix."
+  (let* ((prefix (get-text-property (point) 'line-prefix))
+         (end (min (line-end-position)
+                   (save-excursion (vertical-motion 1 window) (point))))
+         (line (concat (when (stringp prefix) prefix)
+                       (buffer-substring (point) end))))
+    (when-let* ((pos (text-property-any 0 (length line) property value line))
+                (spec (get-text-property pos 'display line))
+                (next (next-single-property-change pos 'display line
+                                                  (length line)))
+                (text (concat (substring line 0 pos) " " (substring line next))))
+      ;; Do not measure the prefix twice or include the image's fallback text.
+      (remove-list-of-text-properties 0 (length text)
+                                      '(line-prefix wrap-prefix) text)
+      (cons spec text))))
+
+(defun telega-image--align-slices (start state window)
+  "Fit consecutive slices at START to their text rows in WINDOW."
+  (goto-char start)
+  (beginning-of-line)
+  (let* ((img (aref state 0))
+         (row (telega-image--slice-row window 'telega-image-start state))
+         (rows nil))
+    (while row
+      (push row rows)
+      (setq row (and (zerop (forward-line 1)) (not (eobp))
+                     (telega-image--slice-row
+                      window 'telega-image-continuation img))))
+    ;; Leave standalone images alone.  Center the others across the
+    ;; measured rows, keeping the original image size.
+    (when-let* ((rows (and (cdr rows) (nreverse rows)))
+                ((cl-some (lambda (r) (not (string-blank-p (cdr r)))) rows))
+                (metrics (mapcar (lambda (r)
+                                   (telega--line-metrics (cdr r) window))
+                                 rows))
+                ((not (memq nil metrics))))
+      (let* ((limit (telega-chars-xheight (length rows)))
+             (total (cl-loop for m in metrics sum (car m)))
+             (y (/ (- limit total) 2)))
+        (cl-loop for (spec . _) in rows
+                 for (height . ascent) in metrics
+                 do (telega-image--adjust-slice spec img y height ascent limit)
+                 do (cl-incf y height))))))
+
+(defun telega-image--align-visible (window)
+  "Fit visible slices in WINDOW after resizing or a thumbnail download."
+  (when (display-graphic-p (window-frame window))
+    (save-excursion
+      (let ((inhibit-field-text-motion t)
+            (end (window-end window t))
+            (size (cons (window-font-height window)
+                        (window-body-width window t)))
+            region)
+        (goto-char (window-start window))
+        ;; The window may start halfway through a multi-row image.
+        (while (and (> (line-beginning-position) (point-min))
+                    (text-property-not-all (line-beginning-position)
+                                           (line-end-position)
+                                           'telega-image-continuation nil))
+          (forward-line -1))
+        ;; A chat avatar's second slice is in the content prefix.
+        (forward-line -1)
+        (while (setq region (telega--region-by-text-prop
+                             (point) 'telega-image-start end))
+          (let* ((state (get-text-property (car region) 'telega-image-start))
+                 (props (cdr (aref state 0))))
+            ;; Download callbacks replace the cdr of the cached image.
+            (unless (and (eq (aref state 1) props) (equal (aref state 2) size))
+              (telega-image--align-slices (car region) state window)
+              (aset state 1 props)
+              (aset state 2 size)))
+          (goto-char (cdr region)))))))
+
+(defun telega-image--setup-slices ()
+  "Adjust image slices in this buffer before redisplay."
+  (when (fboundp 'buffer-text-pixel-size)
+    (add-hook 'pre-redisplay-functions #'telega-image--align-visible nil t)))
 
 (defun telega-ins--image-slices (image &optional props slice-func)
   "Insert sliced IMAGE at current column.
@@ -4085,8 +4182,17 @@ ADDON-HEADER-INSERTER is passed directly to `telega-ins--message-header'."
                          (telega-ins--image
                           avatar 1
                           :no-display-if (not telega-chat-show-avatars))))))
-        (telega-ins--line-wrap-prefix (cons header-prefix nil)
-          (telega-ins--message-header msg chat sender addon-header-inserter)))
+        (let ((start (point)))
+          (telega-ins--line-wrap-prefix (cons header-prefix nil)
+            (telega-ins--message-header msg chat sender addon-header-inserter))
+          ;; Prefix strings are outside the buffer's text property ranges.
+          (when-let* (((< start (point)))
+                      (pos (text-property-not-all 0 (length header-prefix)
+                                                  'telega-image-start nil
+                                                  header-prefix)))
+            (put-text-property start (1+ start) 'telega-image-start
+                               (get-text-property pos 'telega-image-start
+                                                  header-prefix)))))
 
       ;; Message Content
       (telega-ins--line-wrap-prefix (cons content-prefix content-wrap)
@@ -5633,5 +5739,9 @@ BOT-MENU can be nil, in this case insert menu with bot commands."
                                    (telega-sticker--image custom-emoji)))))))
 
 (provide 'telega-ins)
+
+(add-hook 'telega-chat-mode-hook #'telega-image--setup-slices)
+(add-hook 'telega-root-mode-hook #'telega-image--setup-slices)
+(add-hook 'telega-webpage-mode-hook #'telega-image--setup-slices)
 
 ;;; telega-ins.el ends here
