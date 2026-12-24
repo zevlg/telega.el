@@ -465,6 +465,21 @@ Have Stoploss 690 Satoshi." :entities []))))
                                (telega-ch-height 1.5)))
                 (should (= (plist-get (cdr image) :ascent) 75))))))))))
 
+(ert-deftest telega-rich-text-math-preview-error ()
+  (let ((telega-use-images t)
+        (org-preview-latex-process-alist '((test :image-output-type "test")))
+        (debug-on-error nil)
+        latex-loaded)
+    (cl-letf (((symbol-function 'org-create-formula-image)
+               (lambda (&rest _)
+                 (setq latex-loaded (featurep 'ox-latex))
+                 (error "No DVI file produced"))))
+      (with-temp-buffer
+        (telega-rich-text--ins-rt
+         '(:@type "richTextMathematicalExpression" :expression "n"))
+        (should latex-loaded)
+        (should (equal (buffer-string) "n"))))))
+
 (ert-deftest telega-rich-message-open-content ()
   "Opening a rich message fetches its full content only when needed."
   (let (requested)

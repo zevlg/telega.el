@@ -97,7 +97,10 @@
 
 (defun telega-rich-text--math-exp-create-image (string &optional cheight)
   "Create an image with math expression STRING."
-  (when-let* ((cheight (or cheight 1))
+  (when-let* (telega-use-images
+              ;; Load deferred LaTeX settings before selecting the backend.
+              ((require 'ox-latex nil t))
+              (cheight (or cheight 1))
               (preview-backend
                (seq-find (lambda (backend)
                            (seq-every-p #'executable-find 
@@ -112,15 +115,21 @@
       (with-temp-buffer
         (when telega-rich-text-math-image-messages
           (message "telega: Generating image for math expression.."))
-        (org-create-formula-image string f-name nil nil (car preview-backend))
-        (when telega-rich-text-math-image-messages
+        (condition-case-unless-debug err
+            (org-create-formula-image string f-name nil nil
+                                      (car preview-backend))
+          (error
+           (telega-debug "Math preview failed: %S" err)
+           (setq f-name nil)))
+        (when (and f-name telega-rich-text-math-image-messages)
           (message "telega: Generating image for math expression..DONE"))))
-    (telega-create-image f-name nil nil
-      :height (telega-ch-height cheight)
-      :telega-nslices (ceiling cheight)
-      :scale 1.0
-      :mask 'heuristic
-      :ascent 'center)))
+    (when f-name
+      (telega-create-image f-name nil nil
+        :height (telega-ch-height cheight)
+        :telega-nslices (ceiling cheight)
+        :scale 1.0
+        :mask 'heuristic
+        :ascent 'center))))
 
 (defun telega-rich-text--ins-rt (rt)
   (when rt
