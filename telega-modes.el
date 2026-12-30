@@ -1156,10 +1156,10 @@ UFILE specifies Telegram file being uploading."
   (save-excursion
     (goto-char beg)
     (while (re-search-forward telega-highlight-text-regexp end t)
-      (let ((overlay (make-overlay (match-beginning 0)
-                                   (match-end 0))))
-        (overlay-put overlay 'telega-highlight-overlay t)
-        (overlay-put overlay 'face 'telega-highlight-text-face))
+      (unless (get-char-property (match-beginning 0) 'telega-highlight-overlay)
+        (let ((overlay (make-overlay (match-beginning 0) (match-end 0))))
+          (overlay-put overlay 'telega-highlight-overlay t)
+          (overlay-put overlay 'face 'telega-highlight-text-face)))
       (goto-char (match-end 0)))))
 
 (defvar telega-highlight-text-mode-lighter
