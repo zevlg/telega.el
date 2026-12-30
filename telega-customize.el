@@ -434,7 +434,7 @@ cell of endings for the button with LABEL."
   :type '(alist :key-type
                 (choice (const :tag "Colors for light theme" light)
                         (const :tag "Colors for dark theme" dark))
-                :value-type (repeat (list symbol color)))
+                :value-type (repeat (repeat (list symbol color))))
   :group 'telega)
 
 (defcustom telega-palette-context-ignore-list '(msg-header)
