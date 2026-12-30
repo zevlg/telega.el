@@ -2718,26 +2718,11 @@ These users can be added to group only via invite link."
     (let* ((sender (telega-chat-user telega-chatbuf--chat))
            (avatar (telega-msg-sender-avatar-image sender))
            (awidth (length (telega-image--telega-text avatar 1)))
-           (gaps-workaround-p (telega-chat-match-p telega-chatbuf--chat
-                                telega-avatar-workaround-gaps-for))
            (content-wrap (make-string awidth ?\s))
-           (header-prefix
-            (telega-ins--as-string
-             (telega-ins--image
-              avatar (if gaps-workaround-p
-                         (list 0 0 (telega-chars-xheight 2))
-                       0)
-              :no-display-if (not telega-chat-show-avatars))))
-           (content-prefix
-            (if gaps-workaround-p
-                content-wrap
-              (telega-ins--as-string
-               (telega-ins--image
-                avatar 1
-                :no-display-if (not telega-chat-show-avatars))))))
-      (telega-ins--line-wrap-prefix (cons header-prefix nil)
+           (prefixes (telega-ins--avatar-prefixes avatar telega-chatbuf--chat)))
+      (telega-ins--line-wrap-prefix (cons (car prefixes) nil)
         (telega-ins--message-header nil telega-chatbuf--chat sender))
-      (telega-ins--line-wrap-prefix (cons content-prefix content-wrap)
+      (telega-ins--line-wrap-prefix (cons (or (cdr prefixes) content-wrap) content-wrap)
         (telega-ins--content pending-msg)
         (telega-ins "\n"))
 

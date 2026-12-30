@@ -634,6 +634,55 @@ Have Stoploss 690 Satoshi." :entities []))))
                                     :file_path "/tmp/note.mp4"
                                     :duration 11 :length 240)))))))
 
+(ert-deftest telega-image-slices ()
+  "Align a prefix and a thumbnail without changing copied or raised text."
+  (skip-unless (fboundp 'buffer-text-pixel-size))
+  (let ((telega-use-images t)
+        (img (list 'image :data "preview" :ascent 'center
+                   :telega-nslices 3 :telega-text "thumb"))
+        (metrics '((16 . 12) (20 . 15) (16 . 12))))
+    (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+              ((symbol-function 'telega-chars-xheight) (lambda (n) (* n 16)))
+              ((symbol-function 'telega--line-metrics)
+               (lambda (_text _window) (should metrics) (pop metrics))))
+      (save-window-excursion
+        (with-temp-buffer
+          (with-telega-help-win (buffer-name)
+            (telega-ins--image-slices img '(pointer hand)
+              (lambda (n)
+                (when (< n 2)
+                  (put-text-property
+                   (line-beginning-position) (point) 'line-prefix
+                   (telega-ins--as-string (telega-ins--image img n))))
+                (telega-ins-fmt " row %d" n)
+                (telega-ins--with-props (list 'display (list 'raise 0.75))
+                  (telega-ins--image img n)))))
+          (let ((copy (buffer-string)))
+            (jit-lock-fontify-now (1- (point-max)))
+            (dolist (str (list copy (get-text-property 0 'line-prefix copy)))
+              (should (equal (car (get-text-property 0 'display str))
+                             '(slice 0 0 1.0 16)))))
+          (should-not metrics)
+          (goto-char (point-min))
+          (should (eq (get-text-property (point) 'pointer) 'hand))
+          (should (eq (plist-get (cdr img) :ascent) 'center))
+          ;; A download should refresh the image without remeasuring it.
+          (telega-media--image-update
+           (cons (list :telega-image img)
+                 (lambda (_obj _file) '(image :data "final"))) nil)
+          (jit-lock-fontify-now)
+          (pcase-dolist (`(,y ,h ,ascent . ,other)
+                         '((0 14 72 . 14) (14 20 75 . 18) (34 14 86)))
+            (let ((spec (get-text-property (point) 'display)))
+              (should (equal (car spec) (list 'slice 0 y 1.0 h)))
+              (should (equal (cadr spec) (list 'image :data "final" :ascent ascent))))
+            (when other
+              (let ((prefix (get-text-property (point) 'line-prefix)))
+                (should (= other (nth 4 (car (get-text-property 0 'display prefix)))))))
+            (should (equal (get-text-property (1- (line-end-position)) 'display)
+                           '(raise 0.75)))
+            (forward-line 1)))))))
+
 (ert-deftest telega-box-button-content-metrics ()
   (let (line-heights expected-remapping)
     (cl-letf (((symbol-function 'get-buffer-window)

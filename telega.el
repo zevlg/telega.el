@@ -411,6 +411,10 @@ string at point."
 ;; Enable root auto fill mode by default
 (telega-root-auto-fill-mode 1)
 
+(add-hook 'telega-root-mode-hook #'telega-image--setup-slices)
+(add-hook 'telega-chat-mode-hook #'telega-image--setup-slices)
+(add-hook 'telega-webpage-mode-hook #'telega-image--setup-slices)
+
 ;; Enable chat auto fill mode by default in the chatbufs
 (add-hook 'telega-chat-mode-hook #'telega-chat-auto-fill-mode)
 

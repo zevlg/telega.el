@@ -2429,21 +2429,15 @@ integer values, then absolute value in pixels is used."
       :mask 'heuristic
       :telega-text "()")))
 
-(defun telega-box-button--content-metrics (content)
-  "Return image metrics as (HEIGHT . ASCENT) cons for the CONTENT.
-HEIGHT is in characters and ASCENT is a percentage.
-Metrics are measured from real CONTENT rendering, so emoji
-compositions, embedded images and raised text are all taken into
-account."
+(defun telega--line-metrics (content &optional window)
+  "Return (HEIGHT . ASCENT) in pixels for CONTENT rendered in WINDOW."
   (when (and content (not (string-empty-p content))
              (fboundp 'buffer-text-pixel-size))
     (when-let* ((window
-                 (or (get-buffer-window nil t)
+                 (or window (get-buffer-window nil t)
                      (when-let ((frame (telega-x-frame)))
                        (frame-selected-window frame))))
-                ((display-graphic-p (window-frame window)))
-                (char-height (telega-chars-xheight 1))
-                ((> char-height 0)))
+                ((display-graphic-p (window-frame window))))
       (let ((remapping face-remapping-alist))
         ;; NOTE: keeping a work buffer around is more efficient than
         ;; creating a new temporary buffer, same as in `string-pixel-width'.
@@ -2464,9 +2458,21 @@ account."
             (let* ((h2 (cdr (buffer-text-pixel-size
                              (current-buffer) window t)))
                    (ascent (- (* 2 h1) h2)))
-              ;; Image ascent is truncated to pixels, so round up to cover content.
-              (cons (/ (float h1) char-height)
-                    (max 0 (min 100 (ceiling (* 100 ascent) h1)))))))))))
+              (cons h1 ascent))))))))
+
+(defun telega-box-button--content-metrics (content)
+  "Return image metrics as (HEIGHT . ASCENT) cons for the CONTENT.
+HEIGHT is in characters and ASCENT is a percentage.
+Metrics are measured from real CONTENT rendering, so emoji
+compositions, embedded images and raised text are all taken into
+account."
+  (when-let* ((metrics (telega--line-metrics content))
+              (height (car metrics))
+              (char-height (telega-chars-xheight 1))
+              ((> char-height 0)))
+    ;; Image ascent is truncated to pixels, so round up to cover content.
+    (cons (/ (float height) char-height)
+          (max 0 (min 100 (ceiling (* 100 (cdr metrics)) height))))))
 
 (defun telega-box-button--bracket-image (style bracket-prop
                                                &optional bracket-spec metrics)

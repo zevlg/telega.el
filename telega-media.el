@@ -396,6 +396,35 @@ not natively supported."
            (error "telega: \"%s\" image's format is unsupported"
                   filename))))
 
+(defvar telega-image--ascents (make-hash-table :test 'eq :weakness 'key)
+  "Map each image to its display specs indexed by ascent.")
+
+(defun telega-image--at-ascent (img ascent)
+  "Return the shared display list for IMG at ASCENT."
+  (or (alist-get ascent (gethash img telega-image--ascents))
+      (setf (alist-get ascent (gethash img telega-image--ascents))
+            (list (cons 'image (plist-put (copy-sequence (cdr img))
+                                          :ascent ascent))))))
+
+(defun telega-image--flush (img)
+  "Flush IMG from the image cache.
+An animation can change the file without changing the image spec."
+  ;; Ignore image errors, see https://github.com/zevlg/telega.el/issues/349
+  ;; and https://t.me/emacs_telega/33101
+  (when telega-use-images
+    (ignore-errors (image-flush img))))
+
+(defun telega-image--update (img new)
+  "Update IMG in place, or return NEW if IMG is nil."
+  (if (not img)
+      new
+    (setcdr img (cdr new))
+    ;; Replace the image in each shared display list, keeping its ascent.
+    (pcase-dolist (`(,ascent . ,display) (gethash img telega-image--ascents))
+      (setcar display (cons 'image (plist-put (copy-sequence (cdr new))
+                                             :ascent ascent))))
+    img))
+
 (defun telega-image--telega-text (img &optional slice-num)
   "Return text version for image IMG and its slice SLICE-NUM.
 Return nil if `:telega-text' is not specified in IMG."
@@ -713,23 +742,8 @@ Default is `:telega-image'."
              (car obj-spec) file))
 
     (unless (equal cached-image simage)
-      ;; Update the image
-      (if cached-image
-          (setcdr cached-image (cdr simage))
-        (setq cached-image simage))
-
-      ;; NOTE: We call `image-flush' because only filename in
-      ;; the image spec can be changed (during animation for
-      ;; example), and image caching won't notice this because
-      ;; `(sxhash cached-image)' and `(sxhash simage)' might
-      ;; return the same!
-      ;;
-      ;; We do it under `ignore-errors' to avoid any image related errors
-      ;; see https://github.com/zevlg/telega.el/issues/349
-      ;; and https://t.me/emacs_telega/33101
-      (when telega-use-images
-        (ignore-errors (image-flush cached-image)))
-
+      (setq cached-image (telega-image--update cached-image simage))
+      (telega-image--flush cached-image)
       (plist-put (car obj-spec) (or cache-prop :telega-image) cached-image))
     cached-image))
 
@@ -784,23 +798,8 @@ Pass non-nil NO-WINDOW-UPDATE to ommit call to `force-window-update'."
              (plist-get obj-spec :create-image-fun) obj))
 
     (unless (equal cached-image simage)
-      ;; NOTE: We call `image-flush' because only filename in
-      ;; the image spec can be changed (during animation for
-      ;; example), and image caching won't notice this because
-      ;; `(sxhash cached-image)' and `(sxhash simage)' might
-      ;; return the same!
-      ;;
-      ;; We do it under `ignore-errors' to avoid any image related errors
-      ;; see https://github.com/zevlg/telega.el/issues/349
-      ;; and https://t.me/emacs_telega/33101
-      (when telega-use-images
-        (ignore-errors (image-flush cached-image)))
-
-      ;; Update the image
-      (if cached-image
-          (setcdr cached-image (cdr simage))
-        (setq cached-image simage))
-
+      (telega-image--flush cached-image)
+      (setq cached-image (telega-image--update cached-image simage))
       (plist-put obj cache-prop cached-image)
 
       (unless no-window-update
